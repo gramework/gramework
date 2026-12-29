@@ -343,6 +343,16 @@ func (n *node) insertChild(numParams uint8, path, fullPath string, handle Reques
 	n.handle = handle
 }
 
+type routeParams []struct{ k, v string }
+
+func (params routeParams) values() map[string]string {
+	values := make(map[string]string, len(params))
+	for _, param := range params {
+		values[param.k] = param.v
+	}
+	return values
+}
+
 // GetValue returns the handle registered with the given path (key). The values
 // of wildcards are saved to a map.
 // If no handle can be found, a TSR (trailing slash redirect) recommendation is
@@ -369,7 +379,7 @@ func (n *node) GetValue(reqPath string, ctx *Context, method string) (handle Req
 		}
 		ctx.subPrefixes = n.prefixes
 	}
-	params := []struct{ k, v string }{}
+	var params routeParams
 	path := reqPath
 walk: // outer loop for walking the tree
 	for {
@@ -429,8 +439,8 @@ walk: // outer loop for walking the tree
 
 					if handle = n.handle; handle != nil {
 						n.hits++
-						if n.hits > 32 {
-							n.router.cache.PutWild(reqPath, n, tsr, map[string]string{n.path[one:]: path[:end]}, method)
+						if n.hits > 32 && len(params) != 0 {
+							n.router.cache.PutWild(reqPath, n, tsr, params.values(), method)
 						}
 						prefixes = n.prefixes
 						return
@@ -451,12 +461,11 @@ walk: // outer loop for walking the tree
 							v: path,
 						})
 						ctx.SetUserValue(n.path[2:], path)
-						_ = params // solve false positive
 					}
 					handle = n.handle
 					n.hits++
-					if n.hits > 32 {
-						n.router.cache.PutWild(reqPath, n, tsr, map[string]string{n.path[2:]: path}, method)
+					if n.hits > 32 && len(params) != 0 {
+						n.router.cache.PutWild(reqPath, n, tsr, params.values(), method)
 					}
 					return
 
@@ -469,11 +478,7 @@ walk: // outer loop for walking the tree
 			// Check if this node has a handle registered.
 			if handle = n.handle; handle != nil {
 				if len(params) != 0 {
-					values := map[string]string{}
-					for _, v := range params {
-						values[v.k] = v.v
-					}
-					n.router.cache.PutWild(reqPath, n, tsr, values, method)
+					n.router.cache.PutWild(reqPath, n, tsr, params.values(), method)
 					return
 				}
 				n.router.cache.Put(reqPath, n, tsr, method)
