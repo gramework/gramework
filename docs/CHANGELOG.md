@@ -1,3 +1,6 @@
+# Patch release: 1.8.1
+- Preserve all path parameters on cache hits for routes ending in a parameter or catch-all (#69).
+
 # Minor release candidate: 1.7.0-rc3
 - Support fasthttp KeepHijackedConns option. See fasthttp docs for more.
 - Fix determineHandler bug for reflect handlers.

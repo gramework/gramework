@@ -677,3 +677,25 @@ func TestTreeInvalidNodeType(t *testing.T) {
 		t.Fatalf("Expected panic '"+panicMsg+"', got '%v'", recv)
 	}
 }
+
+func TestCachedWildcardValues(t *testing.T) {
+	for _, tc := range []struct {
+		route, path, key, value string
+	}{
+		{"/:id/:name", "/25/Bob", "name", "Bob"},
+		{"/:id/*file", "/25/docs/file", "file", "/docs/file"},
+	} {
+		tree := &node{}
+		tree.addRoute(tc.route, fakeHandler(tc.route), newRouter(), nil)
+		// Warm the cache, then look up the same path with a fresh context.
+		ctx := &Context{RequestCtx: &fasthttp.RequestCtx{}}
+		for i := 0; i < 33; i++ {
+			tree.GetValue(tc.path, ctx, "GET")
+		}
+		ctx = &Context{RequestCtx: &fasthttp.RequestCtx{}}
+		handler, _, _ := tree.GetValue(tc.path, ctx, "GET")
+		if handler == nil || ctx.UserValue("id") != "25" || ctx.UserValue(tc.key) != tc.value {
+			t.Errorf("%s: id=%v, %s=%v", tc.route, ctx.UserValue("id"), tc.key, ctx.UserValue(tc.key))
+		}
+	}
+}
